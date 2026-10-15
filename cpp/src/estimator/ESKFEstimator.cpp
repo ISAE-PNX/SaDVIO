@@ -101,8 +101,8 @@ bool isae::ESKFEstimator::estimateTransformBetween(const std::shared_ptr<Frame> 
             p3d_vector.push_back(t_cam1_lmk);
 
             // get track length of landmark
-            int track_length = m.first->getLandmark().lock()->getFeatures().size();
-            track_length_vector.push_back(track_length);
+            //int track_length = m.first->getLandmark().lock()->getFeatures().size();
+            //track_length_vector.push_back(track_length);
 
             // Get corresponding detection in homogeneous coordinates in frame 2
             Eigen::Vector3d ray_cam2 = m.second->getBearingVectors().at(0);
@@ -176,7 +176,7 @@ bool isae::ESKFEstimator::estimateTransformBetween(const std::shared_ptr<Frame> 
         // Kalman Equations
         double k = - (1 + 1 / (p2d_vector[i].transpose() * p2d_vector[i]));
         Eigen::Matrix2d R_proj = k * k * R;             // scaled variance by feature location
-        R_proj *= (1 + 1 / track_length_vector[i]);     // scaled variance by track length
+        //R_proj *= (1 + 1 / track_length_vector[i]);     // scaled variance by track length
         Eigen::Matrix<double, 6, 2> K  = P * J_T.transpose() * (J_T * P * J_T.transpose() + R_proj).inverse();
         Eigen::Matrix<double, 6, 1> dx = K * err;
         P                              = (Eigen::Matrix<double, 6, 6>::Identity() - K * J_T) * P;
