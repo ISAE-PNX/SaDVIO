@@ -13,6 +13,9 @@ namespace isae {
 class ResidualTest : public testing::Test {
   public:
     void SetUp() override {
+        // Fixed seed: keep the randomly generated scene reproducible between runs
+        srand(0);
+
         _frame0 = std::shared_ptr<Frame>(new Frame());
         _frame1 = std::shared_ptr<Frame>(new Frame());
 

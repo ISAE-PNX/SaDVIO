@@ -34,7 +34,8 @@ class NoFOVTest : public testing::Test {
   public:
     void SetUp() override {
 
-        srand((unsigned int)time(0));
+        // Fixed seed: keep the randomly generated scenes reproducible between runs
+        srand(0);
 
         // Intrinsic
         _K       = Eigen::Matrix3d::Identity();
