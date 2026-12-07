@@ -55,7 +55,7 @@ min_movement_parallax: 0.05     # parallax below which no frame is to be added (
 max_movement_parallax: 4        # maximum parallax between two images above which a frame is added in degree
 
 ## ESKF parameters (if used)
-eskf_r: 0.01                       # measurement covariance in pixels (px)
+eskf_r: 0.01                       # measurement covariance in homogenous coordinates (focal length f=1)
 
 ################################################################################
 # Details about the SLAM Algorithm
