@@ -31,7 +31,7 @@ Then launch the program with:
 ```
 ros2 launch isae_slam_ros isae_slam.xml
 ```
-You can then play a rosbag with the topics specified in the [config](ros/config) files. Remember to `colcon build` the package if adding new config files for your dataset.
+You can then play a rosbag with the topics specified in the [config](ros/config) files. Remember to `colcon build` and subsequently `source` the package if adding *new* config files for your dataset.
 
 ## Classic install
 
@@ -89,14 +89,30 @@ The SLAM's displayable values are reset after publishing so that the visualizer 
 
 Of type `geometry_msgs::msg::PoseStamped`; provides the current estimated pose (rotation + translation in a fixed local frame) from the SLAM's `_frame_to_display`.
 
-### `image_kps`
+### `tf`
 
-Of type `sensor_msgs::msg::Image`; displays the latest key frame image with the detected features: Red for tracked features, Blue for untracked features, Green for 'resurrected' features. Based on the SLAM's `_frame_to_display`
-
+Of type `tf2_msgs::msg::TFMessage`; provides the current estimated pose (rotation + translation in a fixed local frame) from the SLAM's `_frame_to_display`. Functionally equivalent to `vo_pose`.
 
 ### `vo_traj`
 
 Of type `visualization_msgs::msg::Marker`; displays the current estimated trajectory of the vehicle (positions only, given in the local world frame). Based on the SLAM's `_local_map_to_display`.
+
+### `tf_rel`
+
+Of type `geometry_msgs::msg::PoseWithCovarianceStamped`; provides the *relative* pose between the current previous keyframe, and the estimated pose covariance (e.g. from the EKSF). Based on the SLAM's `_local_map_to_display`.
+
+### `image_kps`
+
+Of type `sensor_msgs::msg::Image`; displays the latest key frame image with the detected features overlaid: 
+  - Red for tracked features (age > 3), 
+  - Pink for tracked features (age == 3),
+  - Yellow for new tracked features (age == 2),
+  - Green for 'resurrected' tracked features,
+  - Dark blue for untracked features, 
+  - Light blue for detected outliers,
+  - Black for dropped or uninitialized landmarks. 
+
+Based on the SLAM's `_frame_to_display`.
 
 ### `map_local_cloud`
 
