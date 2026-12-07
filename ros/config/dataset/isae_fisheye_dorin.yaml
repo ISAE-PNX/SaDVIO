@@ -1,0 +1,60 @@
+# General sensor definitions.
+dataset: isae_fisheye
+ncam: 2
+
+camera_0:
+  topic: /cam_0/image_raw
+  # Sensor extrinsics wrt. the body-frame.
+  T_BS:
+    cols: 4
+    rows: 4
+    data: [  0.00891025,   -0.00781519,  0.99992976,  0.06847059,
+            -0.99996003,   -0.00081039,  0.00890419,  0.08367261,
+             0.00074075,   -0.99996913, -0.0078221,   0.00826862,
+             0.,            0.,          0.,          1.]
+
+  # Camera specific definitions.
+  rate_hz: 20
+  resolution: [1280, 1024]
+  projection_model: double_sphere
+  intrinsics: [-0.08459456205606017, 0.606140405496689, 306.3799698786384, 306.15996981298395, 657.1018783929575, 530.7749268165749] #xi, alpha, fu, fv, cu, cv
+  distortion_model: None
+  distortion_coefficients: [0., 0., 0., 0.]
+
+camera_1:
+  topic: /cam_1/image_raw
+  # Sensor extrinsics wrt. the body-frame.
+  T_BS:
+    cols: 4
+    rows: 4
+    data: [  0.03277336, -0.005929,    0.99944522,  0.07006836,
+            -0.99945884, -0.00301293,  0.03275593, -0.06439548,
+             0.00281705, -0.99997788, -0.00602454,  0.00871032,
+             0.,          0.,          0.,          1.]
+
+  # Camera specific definitions.
+  rate_hz: 20
+  resolution: [1280, 1024]
+  projection_model: double_sphere
+  intrinsics: [-0.1066280085908836, 0.6018571094734209, 299.7988171861035, 299.97061955937795, 643.1609911449107, 496.5724859643174] #xi, alpha, fu, fv, cu, cv, 
+  distortion_model: None
+  distortion_coefficients: [0., 0., 0., 0.]
+
+imu:
+  # topic: /agilex_isae/imu/data
+  topic: /imu/data #/imu/data
+  T_BS:
+    cols: 4
+    rows: 4
+    data: [1.0, 0.0, 0.0, 0.0,
+          0.0, 1.0, 0.0, 0.0,
+          0.0, 0.0, 1.0, 0.0,
+          0.0, 0.0, 0.0, 1.0]
+  rate_hz: 200
+
+  # inertial sensor noise model parameters (static)
+  gyroscope_noise_density: 1.6968e-01    # [ rad / s / sqrt(Hz) ]   ( gyro "white noise" )
+  gyroscope_random_walk: 1.9393e-05      # [ rad / s^2 / sqrt(Hz) ] ( gyro bias diffusion )
+  accelerometer_noise_density: 2.0000  # [ m / s^2 / sqrt(Hz) ]   ( accel "white noise" )
+  accelerometer_random_walk: 3.0000e-2   # [ m / s^3 / sqrt(Hz) ].  ( accel bias diffusion )
+  dt_imu_cam: 0.005
