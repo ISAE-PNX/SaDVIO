@@ -15,7 +15,7 @@ Here are the dependencies:
 * [Eigen](https://eigen.tuxfamily.org/dox/GettingStarted.html) a linera algebra library
 * [yaml-cpp](https://github.com/jbeder/yaml-cpp) to parse config files 
 
-You can either run this code with [ROS2](http://docs.ros.org/en/humble/Installation.html), the famous robotic middleware, or without ROS2. For now it has been tested with Galactic and Humble. A few changes are needed for Jazzy but only in the ros folder.
+You can either run this code with [ROS2](http://docs.ros.org/en/humble/Installation.html), the famous robotic middleware, or without ROS2. This version has been tested with ROS2 Jazzy but it may still work with Humble or Galactic.
 
 ## ROS2 install 
 
@@ -25,7 +25,7 @@ Once these are all installed, use the following commands to build:
 cd ~/your_ws/src
 git clone https://github.com/ISAE-PNX/SaDVIO.git
 cd ..
-colcon build --symlink-install --packages-select isae_slam_ros
+colcon build --symlink-install --packages-select sadvio_msgs isae_slam_ros
 ```
 Then launch the program with:
 ```

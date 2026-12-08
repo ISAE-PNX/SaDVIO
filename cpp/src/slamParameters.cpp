@@ -103,6 +103,8 @@ void isae::SLAMParameters::readConfigFile(const std::string &path_config_folder)
 
         _config.features_handled.push_back(feature_struct);
     }
+    std::string yaml_string = YAML::Dump(yaml_file);
+    std::cout << yaml_string << std::endl;
 }
 
 void isae::SLAMParameters::createProvider() {
