@@ -68,6 +68,7 @@ struct Config {
     std::string slam_mode;       //!< SLAM mode (mono, bimono, monovio...)
     bool multithreading;         //!< Allow to run front-end and back-end on different threads (unstable...)
     bool enable_visu;            //!< Allow visualization
+    bool estimate_td;            //!< Estimate time delay between IMU and cameras
     std::string optimizer;       //!< Optimizer type (ReprojectionError, AngularError...)
     int contrast_enhancer;       //!< integer to choose the contrast enhancement algorithm
     float clahe_clip;            //!< Clip of CLAHE (useful only if it is chosen for contrast enhancement)
@@ -76,7 +77,7 @@ struct Config {
     bool sparsification;         //!< 0 no sparsification, 1 sparsification
     std::string pose_estimator;  //!< Type of pose estimator
     std::string rel_pose_estimator;  //!< Type of relative pose estimator (NFR or ESKF)
-    float eskf_r;                    //!< Measurement covariance R of ESKF (pixels)
+    float eskf_r;                    //!< Measurement covariance R of ESKF (homogenous coordinates, focal length f=1)
     std::string tracker;         //!< Type of tracking (matcher or klt)
     int min_kf_number;           //!< Minimum KF for optimization
     int max_kf_number;           //!< Size maximum of the sliding windown

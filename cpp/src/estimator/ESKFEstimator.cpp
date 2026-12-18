@@ -23,15 +23,48 @@ Eigen::MatrixXd jac_homogeneous(const Eigen::Vector3d &point) {
     return jac;
 }
 
+Eigen::MatrixXd Q_se3(const Vector6d &dtau) {
+    Eigen::Vector3d theta_v = dtau.head<3>();
+    Eigen::Vector3d rho     = dtau.tail<3>();
+    double theta            = theta_v.norm();
+
+    Eigen::MatrixXd Q(3, 3);
+
+    if (theta > 0) {
+        double th2 = theta * theta;
+        double th3 = th2 * theta;
+        double th4 = th3 * theta;
+        double th5 = th4 * theta;
+
+        Eigen::Matrix3d st = geometry::skewMatrix(theta_v);
+        Eigen::Matrix3d sr = geometry::skewMatrix(rho);
+
+        Q = 0.5 * sr +
+            ((theta - std::sin(theta)) / th3) * (st * sr + sr * st + st * sr * st) -
+            ((1. - th2 / 2. - std::cos(theta)) / th4) * (st * st * sr + sr * st * st + 3. * st * sr * st) -
+            (((1. - th2 / 2. - std::cos(theta)) / th4 -
+              3. * (theta - std::sin(theta) - th3 / 6.) / th5) /
+             2.) *
+                (st * sr * st * st + st * st * sr * st);
+    } else {
+        Q = Eigen::MatrixXd::Zero(3, 3);
+    }
+
+    return Q;
+}
+
 // Function to compute the Jacobian of the update of the pose T \delta \tau w.r.t the delta
-Eigen::MatrixXd jac_delta_update(const Eigen::Vector3d &dtheta, const Eigen::Matrix3d &rotation) {
-    Eigen::MatrixXd jr = geometry::so3_rightJacobian(dtheta);
+Eigen::MatrixXd jac_delta_update(const Vector6d &dtau) {
+    if (dtau.isZero())
+        return Eigen::MatrixXd::Identity(6, 6);
+
+    Eigen::MatrixXd jr = geometry::so3_rightJacobian(dtau.head<3>());
     Eigen::MatrixXd jac(6, 6);
 
     jac.block<3, 3>(0, 0) = jr;
     jac.block<3, 3>(0, 3) = Eigen::MatrixXd::Zero(3, 3);
-    jac.block<3, 3>(3, 0) = Eigen::MatrixXd::Zero(3, 3);
-    jac.block<3, 3>(3, 3) = rotation;
+    jac.block<3, 3>(3, 0) = Q_se3(-dtau);
+    jac.block<3, 3>(3, 3) = jr;
 
     return jac;
 }
@@ -40,7 +73,7 @@ std::tuple<Eigen::Vector2d, Eigen::MatrixXd, Eigen::MatrixXd> jac_projection(con
                                                                              const Eigen::Vector3d &point_3d,
                                                                              const Eigen::Matrix3d &rotation,
                                                                              const Eigen::Vector3d &translation,
-                                                                             const Eigen::Vector3d &dtheta) {
+                                                                             const Vector6d &dtau) {
     // Project point
     Eigen::MatrixXd extrinsic_matrix(3, 4);
     extrinsic_matrix.block<3, 3>(0, 0) = rotation;
@@ -50,12 +83,21 @@ std::tuple<Eigen::Vector2d, Eigen::MatrixXd, Eigen::MatrixXd> jac_projection(con
     Eigen::Vector3d proj = camera_matrix * extrinsic_matrix * homogeneous_point;
 
     // Compute jacs
-    Eigen::MatrixXd jac_proj_R = -camera_matrix * rotation * geometry::skewMatrix(point_3d);
     Eigen::MatrixXd jac_proj_T(3, 6);
-    jac_proj_T.block<3, 3>(0, 0) = jac_proj_R;
-    jac_proj_T.block<3, 3>(0, 3) = Eigen::MatrixXd::Identity(3, 3);
+    if (dtau.head<3>().isZero()) {
+        jac_proj_T.block<3, 3>(0, 0) = -rotation * geometry::skewMatrix(point_3d);
+        jac_proj_T.block<3, 3>(0, 3) = rotation;
+    } else {
+        Eigen::Matrix3d exp_dtheta = geometry::exp_so3(dtau.head<3>());
+        jac_proj_T.block<3, 3>(0, 0) = -rotation * exp_dtheta * geometry::skewMatrix(point_3d);
+        jac_proj_T.block<3, 3>(0, 3) = rotation * exp_dtheta;
+    }
 
-    Eigen::MatrixXd J_T = jac_homogeneous(proj) * jac_proj_T * jac_delta_update(dtheta, rotation);
+    Eigen::MatrixXd J_T;
+    if (dtau.isZero())
+        J_T = jac_homogeneous(proj) * jac_proj_T;
+    else
+        J_T = jac_homogeneous(proj) * jac_proj_T * jac_delta_update(dtau);
     Eigen::MatrixXd J_p = jac_homogeneous(proj) * camera_matrix * rotation;
 
     // Compute 2D projection
@@ -170,7 +212,7 @@ bool isae::ESKFEstimator::estimateTransformBetween(const std::shared_ptr<Frame> 
         Eigen::Vector2d proj;
         Eigen::MatrixXd J_T, J_p;
         std::tie(proj, J_T, J_p) = jac_projection(
-            intrinsic, p3d_vector.at(i), T_cam2_cam1.linear(), T_cam2_cam1.translation(), Eigen::Vector3d::Zero());
+            intrinsic, p3d_vector.at(i), T_cam2_cam1.linear(), T_cam2_cam1.translation(), Vector6d::Zero());
         Eigen::Vector2d err = p2d_vector[i] - proj;
 
         // Kalman Equations
@@ -243,7 +285,7 @@ bool ESKFEstimator::refineTriangulation(std::shared_ptr<Frame> &frame) {
                 Eigen::Vector2d proj;
                 Eigen::MatrixXd J_T, J_p;
                 std::tie(proj, J_T, J_p) =
-                    jac_projection(intrinsic, t_w_lmk, T_s_w.linear(), T_s_w.translation(), Eigen::Vector3d::Zero());
+                    jac_projection(intrinsic, t_w_lmk, T_s_w.linear(), T_s_w.translation(), Vector6d::Zero());
                 Eigen::Vector2d err = ray_cam_h - proj;
 
                 err_vec.push_back(err);
