@@ -1,5 +1,7 @@
 #include "isaeslam/featuredetectors/custom_detectors/Line2DFeatureDetector.h"
 #include <Eigen/Eigenvalues>
+#include <algorithm>
+#include <numeric>
 #include <opencv2/core/eigen.hpp>
 #include <opencv2/line_descriptor/descriptor.hpp>
 #include <random>
@@ -78,14 +80,14 @@ void Line2DFeatureDetector::customDetectAndCompute(const cv::Mat &img,
     }
 
     // order feature score to select only the best detected features
-    std::vector<uint> vx;
-    vx.resize(scores.size());
+    std::vector<uint> vx(scores.size());
+    std::iota(vx.begin(), vx.end(), 0);
 
-    // randomly shuffle scores vector as edgelets are detected in order
-    std::random_shuffle(scores.begin(), scores.end());
-    for (uint i = 0; i < scores.size(); ++i)
-        vx.at(i) = i;
-    partial_sort(vx.begin(), vx.begin() + std::min(_n_per_cell, (int)vx.size()), vx.end(), Comp(scores));
+    // The scores must stay associated with their feature: shuffle the indices instead of the scores
+    // so that ties (edgelets are detected in order) are broken deterministically.
+    std::mt19937 rng(0);
+    std::shuffle(vx.begin(), vx.end(), rng);
+    std::stable_sort(vx.begin(), vx.end(), Comp(scores));
 
     // Keep only the best features (_n if available)
     for (int i = 0; i < std::min(_n_per_cell, (int)vx.size()); ++i)

@@ -16,6 +16,8 @@ namespace isae {
 class AssociationTest : public testing::Test {
   public:
     void SetUp() override {
+        // Fixed seed: keep the randomly generated scene reproducible between runs
+        srand(0);
 
         std::random_device rd;                          // Only used once to initialise (seed) engine
         std::mt19937 rng(rd());                         // Random-number engine used (Mersenne-Twister in this case)
@@ -49,8 +51,6 @@ class AssociationTest : public testing::Test {
         sensors_frame1.push_back(_sensor1);
         _frame1->init(sensors_frame1, 1);
         _frame1->setWorld2FrameTransform(T_f_fp);
-
-        srand((unsigned int)time(0));
 
         // Generates random 3D points in a 10m * 10m box
         for (uint i = 0; i < 2000; i++) {
