@@ -6,6 +6,14 @@ namespace isae {
 
 bool SLAMBiMonoVIO::init() {
 
+    Eigen::Affine3d initial_pose;
+    if (_successive_fails) {
+        std::cerr << "Re-initialization ... " << _successive_fails << std::endl;
+        initial_pose = _frame->getWorld2FrameTransform();
+    } else {
+        initial_pose = Eigen::Affine3d::Identity();
+    }
+
     // get first frame that must contain IMU
     _frame = _slam_param->getDataProvider()->next();
     if (!_frame || !_frame->getIMU()) {
@@ -45,7 +53,12 @@ bool SLAMBiMonoVIO::init() {
     T_i_f.affine().block(0, 0, 3, 3) =
         (Eigen::Matrix3d::Identity() + k.norm() * K + (1 - acc_mean_norm.dot(g_norm)) * K * K);
     // Prior on the first frame, it is set as the origin
-    _frame->setWorld2FrameTransform(T_i_f.inverse());
+    if (_successive_fails) {
+        _frame->setWorld2FrameTransform(initial_pose);
+    } else {
+        _frame->setWorld2FrameTransform(T_i_f.inverse());
+    }
+    _successive_fails = 0;
     // _frame->setPrior(T_i_f.inverse(), 100 * Vector6d::Ones());
 
     // init the velocity
@@ -88,6 +101,7 @@ bool SLAMBiMonoVIO::init() {
     // init first landmarks
     initLandmarks(_frame);
     _slam_param->getOptimizerFront()->landmarkOptimization(_frame);
+    _local_map_to_display.reset();
 
     // Ignore features that were not triangulated
     cleanFeatures(_frame);
@@ -113,8 +127,7 @@ bool SLAMBiMonoVIO::init() {
 
     // Set pb init
     _nkeyframes++;
-    _is_init          = true;
-    _successive_fails = 0;
+    _is_init = true;
 
     return true;
 }
@@ -333,6 +346,9 @@ bool SLAMBiMonoVIO::frontEndStep() {
     if (_frame->getSensors().empty())
         return true;
 
+    if (!getLastKF())
+        return true;
+
     _nframes++;
 
     // Estimate the transformation between frames using IMU for the rotation and cst velocity for translation
@@ -378,24 +394,6 @@ bool SLAMBiMonoVIO::frontEndStep() {
 
     if (good_it) {
         _successive_fails = 0;
-        // Update tracked landmarks
-        updateLandmarks(_matches_in_time_lmk);
-
-        // Single Frame ESKF Update
-        isae::timer::tic();
-
-        Eigen::MatrixXd cov = Eigen::MatrixXd::Identity(6, 6);
-        Eigen::Affine3d T_last_curr, T_w_f;
-        T_last_curr = getLastKF()->getWorld2FrameTransform() * _frame->getFrame2WorldTransform();
-        ESKFEstimator eskf;
-        eskf.estimateTransformBetween(getLastKF(), _frame, _matches_in_time_lmk["pointxd"], T_last_curr, cov);
-        T_w_f = getLastKF()->getFrame2WorldTransform() * T_last_curr;
-        _frame->setdTCov(cov);
-        _frame->setWorld2FrameTransform(T_w_f.inverse());
-
-        float optim_dt   = isae::timer::silentToc();
-        _avg_frame_opt_t = (_avg_frame_opt_t * (_nframes - 1) + optim_dt) / _nframes;
-        _lmk_inmap       = (_lmk_inmap * (_nframes - 1) + _frame->getLandmarks()["pointxd"].size()) / _nframes;
 
         // Epipolar Filtering for matches in time
         isae::timer::tic();
@@ -414,6 +412,24 @@ bool SLAMBiMonoVIO::frontEndStep() {
             double dt_filter = isae::timer::silentToc();
             _avg_clean_t     = (_avg_clean_t * (_nframes - 1) + dt_filter) / _nframes;
         }
+
+        // Update tracked landmarks
+        updateLandmarks(_matches_in_time_lmk);
+
+        // Single Frame ESKF Update
+        isae::timer::tic();
+
+        Eigen::MatrixXd cov;
+        Eigen::Affine3d T_last_curr, T_w_f;
+        T_last_curr = getLastKF()->getWorld2FrameTransform() * _frame->getFrame2WorldTransform();
+        rel_pose_estimator->estimateTransformBetween(getLastKF(), _frame, _matches_in_time_lmk["pointxd"], T_last_curr, cov);
+        T_w_f = getLastKF()->getFrame2WorldTransform() * T_last_curr;
+        _frame->setdTCov(cov);
+        _frame->setWorld2FrameTransform(T_w_f.inverse());
+
+        float optim_dt   = isae::timer::silentToc();
+        _avg_frame_opt_t = (_avg_frame_opt_t * (_nframes - 1) + optim_dt) / _nframes;
+        _lmk_inmap       = (_lmk_inmap * (_nframes - 1) + _frame->getLandmarks()["pointxd"].size()) / _nframes;
 
         // Compute velocity and motion model
         _6d_velocity =
@@ -436,6 +452,10 @@ bool SLAMBiMonoVIO::frontEndStep() {
         _frame->setKeyFrame();
 
     if (shouldInsertKeyframe(_frame)) {
+        std::stringstream  msg_vote;
+        msg_vote << "Voted KeyFrame " << _frame->_id << std::endl;
+        std::cout << msg_vote.str();
+
         _nkeyframes++;
 
         // An IMU is set to this KF if there is not one already
@@ -477,11 +497,13 @@ bool SLAMBiMonoVIO::frontEndStep() {
 
         // Track features in frame
         isae::timer::tic();
+        _map_mutex.lock();
         uint nmatches_in_frame = trackFeatures(_frame->getSensors().at(0),
                                                _frame->getSensors().at(1),
                                                _matches_in_frame,
                                                _matches_in_frame_lmk,
                                                _frame->getSensors().at(0)->getFeatures());
+        _map_mutex.unlock();
 
         // Epipolar Filtering for matches in frame
         _matches_in_frame =
@@ -497,8 +519,13 @@ bool SLAMBiMonoVIO::frontEndStep() {
         _avg_match_frame_t = (_avg_match_frame_t * (_nkeyframes - 1) + track_dt) / _nkeyframes;
 
         // Wait the end of optim
+        bool warning_sent = false;
         while (_frame_to_optim != nullptr) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            if (!warning_sent) {
+                std::cerr << "WARNING: SLAM Backend cannot keep up!" << std::endl;
+                warning_sent = true;
+            }
         }
 
         // Landmark Initialization:
@@ -506,8 +533,12 @@ bool SLAMBiMonoVIO::frontEndStep() {
         // - Optimize points only because optimal mid-point is not optimal for LM
         // - Reject outliers with reprojection error
         isae::timer::tic();
+        _map_mutex.lock();
         initLandmarks(_frame);
+        _map_mutex.unlock();
+        _map_mutex.lock();
         _slam_param->getOptimizerFront()->landmarkOptimization(_frame);
+        _map_mutex.unlock();
         float lmk_dt    = isae::timer::silentToc();
         _avg_lmk_init_t = (_avg_lmk_init_t * (_nkeyframes - 1) + lmk_dt) / _nkeyframes;
 
@@ -517,24 +548,23 @@ bool SLAMBiMonoVIO::frontEndStep() {
 
     } else {
         // If no KF is voted, the frame is discarded and the landmarks are cleaned
+        _map_mutex.lock();
         _frame->cleanLandmarks();
+        _map_mutex.unlock();
     }
 
     // Init the SLAM again in case of successive failures or if the frame is too far from the last KF
     if ((getLastKF()->getWorld2FrameTransform() * _frame->getFrame2WorldTransform()).translation().norm() > 10 ||
         (_successive_fails > 5)) {
-        std::cout << "Reinitializing SLAM after " << _successive_fails << " successive fails or too far from last KF"
-                  << std::endl;
-        std::cout << "IMU dT : \n" << dT.matrix() << std::endl;
-        std::cout << "pnp dT : \n"
-                  << (getLastKF()->getWorld2FrameTransform() * _frame->getFrame2WorldTransform()).matrix() << "\n ---"
-                  << std::endl;
+
+        std::cout << "Detected 5 or more successive fails: Reset local map (" << _successive_fails << ")" << std::endl;
 
         _is_init = false;
+        _frame = getLastKF();
         _local_map->reset();
         resetLandmarks();
         _slam_param->getOptimizerBack()->resetMarginalization();
-
+        std::cout << "Detected 5 or more successive fails: Reset local map (" << _successive_fails << ")" << std::endl;
         return true;
     }
 

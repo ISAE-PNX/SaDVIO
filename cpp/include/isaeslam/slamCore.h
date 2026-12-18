@@ -314,7 +314,12 @@ class SLAMBiMono : public SLAMCore {
 class SLAMBiMonoVIO : public SLAMCore {
 
   public:
-    SLAMBiMonoVIO(std::shared_ptr<SLAMParameters> slam_param) : SLAMCore(slam_param) {}
+    SLAMBiMonoVIO(std::shared_ptr<SLAMParameters> slam_param) : SLAMCore(slam_param) {
+      if (_slam_param->_config.rel_pose_estimator == "eskf") {
+        rel_pose_estimator = std::make_shared<ESKFEstimator>(
+            std::make_shared<ESKFEstimatorConfig>(_slam_param->_config.eskf_r));
+      }
+    }
 
     bool init() override;
     bool frontEndStep() override;
