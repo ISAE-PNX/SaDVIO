@@ -126,33 +126,24 @@ bool LocalMap::computeRelativePose(std::shared_ptr<isae::Frame> &frame1,
 
     // Propagate the covariance
     cov = frames_to_add.at(1)->getdTCov();
-    Eigen::Affine3d T_f1_fim1 =
-        frame1->getFrame2WorldTransform().inverse() * frames_to_add.at(1)->getFrame2WorldTransform();
 
     for (uint i = 2; i < frames_to_add.size(); i++) {
-        Eigen::Affine3d T_fim1_fi = frames_to_add.at(i - 1)->getFrame2WorldTransform().inverse() *
-                                    frames_to_add.at(i)->getFrame2WorldTransform();
+        Eigen::Affine3d T_fim1_f1 = frames_to_add.at(i - 1)->getFrame2WorldTransform().inverse() *
+                                    frame1->getFrame2WorldTransform();
 
-        // Inverse adjoint Ad^{-1}(T_fim1_fi) of the composed increment
-        // (Solà et al., "A micro Lie Theory for state estimation in robotics",
-        // eqs. (65) and (177)). The tangent ordering here is [rotation; translation]
-        // (Solà uses [translation; rotation]), which permutes rows and columns of
-        // the 6x6 matrix (J -> P J P) and moves the coupling block from the
-        // top-right (Solà) to the bottom-left corner.
-        Eigen::MatrixXd J_f1   = Eigen::MatrixXd::Identity(6, 6);
-        J_f1.block<3, 3>(0, 0) = T_fim1_fi.rotation().transpose();
-        J_f1.block<3, 3>(3, 0) = -T_fim1_fi.rotation().transpose() * geometry::skewMatrix(T_fim1_fi.translation());
-        J_f1.block<3, 3>(3, 3) = T_fim1_fi.rotation().transpose();
+        // Jacobian formulas come from "A micro Lie Theory for state estimation in robotics" by Solà et al.
+        Eigen::MatrixXd J_fim1 = Eigen::MatrixXd::Zero(6, 6);
+        J_fim1.block<3, 3>(0, 0) = T_fim1_f1.rotation().transpose();
+        J_fim1.block<3, 3>(3, 0) = -T_fim1_f1.rotation().transpose() * geometry::skewMatrix(T_fim1_f1.translation());
+        J_fim1.block<3, 3>(3, 3) = T_fim1_f1.rotation().transpose();
 
-        Eigen::MatrixXd J_dt = Eigen::MatrixXd::Identity(6, 6);
-
-        T_f1_fim1 = frame1->getFrame2WorldTransform().inverse() * frames_to_add.at(i)->getFrame2WorldTransform();
+        // J_f1 = Identity(6, 6), cf. eq. (4.32)
         if (cov.rows() != 6 && cov.cols() != 6) {
             cov = Eigen::MatrixXd::Identity(6, 6);
             std::cout << "Covariance rows and cols do not match: " << cov.rows() << " rows, " << cov.cols() << " cols." << std::endl;
             return false;
         }
-        cov = J_f1 * cov * J_f1.transpose() + J_dt * frames_to_add.at(i)->getdTCov() * J_dt.transpose();
+        cov = J_fim1 * frames_to_add.at(i)->getdTCov() * J_fim1.transpose() + cov;
     
         bool cov_err = false;
         // debug (check for identity matrix)
@@ -171,8 +162,7 @@ bool LocalMap::computeRelativePose(std::shared_ptr<isae::Frame> &frame1,
         {            
             std::cout << cov.matrix() << std::endl;
             std::cout << frames_to_add.at(i)->getdTCov().matrix() << std::endl;
-            std::cout << J_f1.matrix() << std::endl;
-            std::cout << J_dt.matrix() << std::endl;
+            std::cout << J_fim1.matrix() << std::endl;
         }
     }
 
